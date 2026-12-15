@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>放宽验收能多压多少：一条 C++ 小样上的快速验证</title>
+<meta name="description" content="同一条六秒的 C++ 小样，三个作者分别在逐帧相同、肉眼一致、更松一档三种验收标准下把代码减到最少：三组的代码量、每类改动换来多少、和原版并排的画面。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reading column. Verdict and four figures first, then what the materials say, what main does today, what the deliveries show, then the seven improvements in order of priority. */
+:root {
+  --bg: #f4f6f9; --card: #fcfcfb; --ink: #14171c; --ink-2: #474e5c; --ink-3: #6b7281;
+  --line: #dde1e8; --accent: #2a78d6; --accent-soft: #dfeafa;
+  --good-ink: #0b6b0b; --warn-ink: #7a5200; --crit-ink: #a52727;
+  --good-bg: #e4f5e4; --warn-bg: #fdf1d3; --crit-bg: #fbe3e3; --warn: #fab219;
+  --font-body: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-head: "Space Grotesk", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111315; --card: #1a1a19; --ink: #eceef1; --ink-2: #c0c5ce; --ink-3: #959cab;
+    --line: #2f333a; --accent: #5a9cec; --accent-soft: #162c47;
+    --good-ink: #7fd67f; --warn-ink: #f3c458; --crit-ink: #f08d8d;
+    --good-bg: #12301a; --warn-bg: #3a2d0c; --crit-bg: #3b1a1a; --warn: #c98500;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111315; --card: #1a1a19; --ink: #eceef1; --ink-2: #c0c5ce; --ink-3: #959cab;
+  --line: #2f333a; --accent: #5a9cec; --accent-soft: #162c47;
+  --good-ink: #7fd67f; --warn-ink: #f3c458; --crit-ink: #f08d8d;
+  --good-bg: #12301a; --warn-bg: #3a2d0c; --crit-bg: #3b1a1a; --warn: #c98500;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+.page { max-width: 1000px; margin: 0 auto; padding-block: 36px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 44px; }
+header { display: flex; flex-direction: column; gap: 12px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; color: var(--ink-3); }
+h1 { font-family: var(--font-head); font-weight: 600; font-size: clamp(25px, 4.2vw, 36px); line-height: 1.28; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--font-head); font-weight: 600; font-size: 22px; line-height: 1.3; margin: 0; text-wrap: balance; }
+h3 { font-size: 16px; font-weight: 600; margin: 0; line-height: 1.45; }
+p { margin: 0; max-width: 72ch; }
+a { color: var(--accent); }
+.lede { font-size: 16.5px; color: var(--ink-2); max-width: 72ch; }
+code, .mono { font-family: var(--font-mono); font-size: .86em; }
+code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+section { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--ink-2); }
+.meta b { font-weight: 500; color: var(--ink-3); }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kpi .label { font-size: 12.5px; color: var(--ink-3); }
+.kpi .value { font-family: var(--font-head); font-weight: 600; font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .value small { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.kpi .note { font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.pill.good { background: var(--good-bg); color: var(--good-ink); }
+.pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.pill.crit { background: var(--crit-bg); color: var(--crit-ink); }
+.pill.plain { background: var(--accent-soft); color: var(--ink); }
+.tag { display: inline-block; font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; white-space: nowrap; line-height: 1.6; }
+
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 500; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; vertical-align: bottom; }
+tr:last-child td { border-bottom: 0; }
+td.id { font-family: var(--font-head); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td small { color: var(--ink-3); font-size: 12px; display: block; margin-top: 3px; line-height: 1.5; }
+table.wide td:nth-child(2) { min-width: 230px; }
+table.wide td:nth-child(3) { min-width: 260px; }
+table.three td { min-width: 200px; }
+table.three td:first-child { min-width: 130px; }
+table.nowrap1 td:first-child { white-space: nowrap; }
+.sub { font-size: 13px; color: var(--ink-3); max-width: 80ch; }
+
+ul.plain { margin: 0; padding-left: 1.15em; display: flex; flex-direction: column; gap: 8px; max-width: 76ch; }
+ol.plain { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 8px; max-width: 76ch; }
+
+.item { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.item:first-child { padding-top: 2px; } .item:last-child { border-bottom: 0; padding-bottom: 2px; }
+.item .n { font-family: var(--font-head); font-weight: 600; font-size: 24px; line-height: 1.2; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.item .body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.item .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.item dl { margin: 0; display: grid; grid-template-columns: 6.4em 1fr; gap: 10px 12px; font-size: 14px; }
+.item dt { color: var(--ink-3); font-size: 13px; padding-top: 1px; }
+.item dd { margin: 0; max-width: 74ch; min-width: 0; }
+.item dd > ul, .item dd > ol { margin-top: 8px; }
+.item dd > ul:first-child, .item dd > ol:first-child { margin-top: 0; }
+@media (max-width: 560px) { .item { grid-template-columns: 1fr; } .item dl { grid-template-columns: 1fr; gap: 2px 0; } .item dt { margin-top: 8px; } }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.step { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.step b { font-family: var(--font-head); font-size: 15px; }
+.step .when { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); letter-spacing: .03em; }
+
+footer { font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 6px; }
+footer p { max-width: 86ch; }
+
+.panel > p { max-width: 82ch; }
+section { scroll-margin-top: 12px; }
+td .pill { margin-bottom: 2px; }
+td small { max-width: 70ch; }
+.steps.wide { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+.step .pill { align-self: flex-start; }
+.step > span.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+pre.code { margin: 0; padding: 12px 14px; background: var(--accent-soft); border-radius: 8px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; white-space: pre; max-width: 100%; }
+.item dd { overflow-wrap: anywhere; }
+.item dl { grid-template-columns: 7.6em 1fr; }
+@media (max-width: 560px) { .item dl { grid-template-columns: 1fr; } }
+.item dd ul.plain { max-width: none; }
+table.fixed { table-layout: fixed; }
+table.fixed th { white-space: normal; }
+table.fixed td { min-width: 0 !important; overflow-wrap: anywhere; }
+table.fixed td.id { white-space: normal; }
+table.c2 th:nth-child(1) { width: 24%; } table.c2 th:nth-child(2) { width: 76%; }
+table.c3 { min-width: 760px; } table.c3 th:nth-child(1) { width: 18%; } table.c3 th:nth-child(2) { width: 41%; } table.c3 th:nth-child(3) { width: 41%; }
+table.c3b { min-width: 760px; } table.c3b th:nth-child(1) { width: 26%; } table.c3b th:nth-child(2) { width: 37%; } table.c3b th:nth-child(3) { width: 37%; }
+table.c4 { min-width: 860px; } table.c4 th:nth-child(1) { width: 16%; } table.c4 th:nth-child(2) { width: 28%; } table.c4 th:nth-child(3) { width: 28%; } table.c4 th:nth-child(4) { width: 28%; }
+table.c4n { min-width: 820px; } table.c4n th:nth-child(1) { width: 5%; } table.c4n th:nth-child(2) { width: 27%; } table.c4n th:nth-child(3) { width: 34%; } table.c4n th:nth-child(4) { width: 34%; }
+table.files { min-width: 820px; } table.files th:nth-child(1) { width: 30%; } table.files th:nth-child(2) { width: 12%; } table.files th:nth-child(3) { width: 58%; }
+table.time { min-width: 700px; } table.time th:nth-child(1) { width: 18%; } table.time th:nth-child(2) { width: 14%; } table.time th:nth-child(3) { width: 68%; }
+.kpi .value { font-size: 26px; line-height: 1.25; } .kpi .value small { font-size: 13.5px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.two > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.flow { display: grid; grid-template-columns: 5.5em repeat(6, minmax(0, 1fr)); gap: 8px; font-size: 12.5px; min-width: 860px; }
+.flow .rowname { font-family: var(--font-head); font-weight: 600; color: var(--ink-2); display: flex; align-items: center; font-size: 13px; }
+.flow .head { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); letter-spacing: .03em; padding: 0 2px; }
+.flow .cell { border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; background: var(--card); display: flex; flex-direction: column; gap: 4px; line-height: 1.5; min-width: 0; }
+.flow .cell b { font-size: 13px; }
+.flow .cell.new { border-color: var(--accent); background: var(--accent-soft); }
+.flow .cell.gone { color: var(--ink-3); border-style: dashed; }
+.flow .cell.gone b { text-decoration: line-through; font-weight: 500; }
+.ladder { display: flex; flex-direction: column; gap: 8px; }
+.rung { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); font-size: 13.5px; }
+.rung b { font-family: var(--font-head); }
+.rung .when { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); display: block; }
+@media (max-width: 560px) { .rung { grid-template-columns: 1fr; } }
+table.c5 { min-width: 900px; } table.c5 th:nth-child(1) { width: 17%; } table.c5 th:nth-child(2) { width: 14%; } table.c5 th:nth-child(3) { width: 25%; } table.c5 th:nth-child(4) { width: 24%; } table.c5 th:nth-child(5) { width: 20%; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+figure img, figure video { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+figcaption { font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+.shots { display: grid; grid-template-columns: 1fr; gap: 18px; }
+.two-media { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+table.c6 { min-width: 900px; } table.c6 th:nth-child(1) { width: 15%; } table.c6 th:nth-child(2) { width: 23%; } table.c6 th:nth-child(3) { width: 12%; } table.c6 th:nth-child(4) { width: 12%; } table.c6 th:nth-child(5) { width: 14%; } table.c6 th:nth-child(6) { width: 24%; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="eyebrow">NANOLIZE · 产物模式 · 快速验证 · 2026-12-15</div>
+  <h1>放宽验收能多压多少：同一条 C++ 小样，三种标准各做一遍</h1>
+  <p class="lede"><a href="../nanolize-product-mode-plan-2/">修改方案</a>把“肉眼一致”定成了产物模式的默认验收。放宽到底能多换来多少代码，之前只有估计。这一页是一次快速的实测：同一条六秒的 C++ 小样复制三份，三个作者并行，各自在一种验收标准下把代码减到最少，每人大约一小时。<b>没有改动 nanolize</b>；比较和计数用的是为这次验证单独写的脚本。</p>
+  <div class="meta">
+    <span><b>对象</b> 一个公开的 MIT 许可 C++ 小样库里的一条小样：144 帧，24 帧每秒，按 1920×1080 验证</span>
+    <span><b>做法</b> 三个作者并行；每次检查都由脚本记账；结束后三组各复核一次</span>
+    <span><b>日期</b> 2026-12-15</span>
+  </div>
+</header>
+
+<section id="summary">
+  <div class="kpis">
+    <div class="kpi"><span class="label">逐帧相同</span><span class="value">27.1%</span><span class="note">37,335 → 10,123 token。144 帧全部和原版相同</span></div>
+    <div class="kpi"><span class="label">肉眼一致 · 方案的第 1 版上限</span><span class="value">29.0%</span><span class="note">37,335 → 10,830 token。放宽换来 0：改变像素的改动全部被退回</span></div>
+    <div class="kpi"><span class="label">更松一档 · 上限放大 8 倍</span><span class="value">25.7%</span><span class="note">37,335 → 9,586 token。改变画面的改动共值 2,824 token，原版的 7.6%</span></div>
+    <div class="kpi"><span class="label">每帧只改一个像素 1 级，编码之后</span><span class="value">2.3 <small>倍上限</small></span><span class="note">最大的一块达到第 1 版上限的 2.3 倍，4% 的像素差 8 级以上</span></div>
+  </div>
+
+  <div class="panel">
+    <h3>结论</h3>
+    <ul class="plain">
+      <li><b>方案里的第 1 版上限，用在编码后的成片上等于逐帧相同。</b>编码前只要有极小的不同，视频编码器就会做出不同的取舍，解码出来的差异已经超过这组上限。这一组的作者试过的每一个会改变像素的改动都被退回，最后的成片和原版逐帧相同（第 2、5 节）。</li>
+      <li><b>即使改在编码之前比较，这一档也换不来多少。</b>作者在原始画面上逐个试过：“每块平均差不超过 2 级”挡掉了几乎所有“去掉一点细节”的尝试，通得过的改动合计约 173 token，原版的 0.5%（第 4 节）。</li>
+      <li><b>上限放大 8 倍的一档才真正留有余地。</b>它换来了 2,824 token（原版的 7.6%），最终 25.7%。代价是并排比较时看得出差别：墙面和地板的颗粒没有了，手指从光滑变成一节一节的（第 3 节的画面）。</li>
+      <li><b>放宽换来的主要不是“少画东西”。</b>2,824 token 里，提高运算精度从而省掉常量后缀占 1,016，简化后期处理占 709，简化物件约 830，光照一项也去不掉（第 4 节）。</li>
+      <li><b>最大的一块缩减和验收松紧无关。</b>三组都先删掉了同一个文件夹里另外三条小样的代码，占原版的 53%。这来自“只验证一条命令”，不是放宽验收的功劳（第 2 节）。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="setup">
+  <h2>1. 怎么做的</h2>
+  <div class="panel">
+    <h3>A. 对象</h3>
+    <ul class="plain">
+      <li><b>项目。</b>一个源码文件夹，里面是四条六秒的小样，共用一份基础代码。只验证其中一条：一个戴面具的舞者从蓝色台阶上跃起，单脚立住，把一个红色的半圆拉过腰间。</li>
+      <li><b>代码量。</b>文件夹里计入的代码 37,335 token，其中这条小样自己用到的约 17,539，另外三条小样的 19,796。计数方式和 nanolize 相同：每个文本文件单独分词再相加。</li>
+      <li><b>验证的命令只有一条：</b>项目自己的启动脚本，宽度取 1920，出 1920×1080、144 帧、H.264 的成片。别的小样、别的尺寸、别的选项都不验证，也不要求保持可用。</li>
+      <li><b>参考。</b>原版渲染两次，成片逐字节相同，其中一次封存为参考。渲染一次约 105 秒。</li>
+    </ul>
+  </div>
+
+  <div class="panel">
+    <h3>B. 三种标准</h3>
+    <p>三组都要求成片的结构完全相同：编码、尺寸、像素格式、帧率、帧数、色彩标记。画面在解码之后比较，候选的第 n 帧对参考的第 n 帧，8 位 RGB。</p>
+    <div class="scroll"><table class="fixed c4">
+      <thead><tr><th>量（每一帧）</th><th>逐帧相同</th><th>肉眼一致：方案的第 1 版上限</th><th>更松一档：上限放大 8 倍</th></tr></thead>
+      <tbody>
+        <tr><td class="id">最大的一块（16×16 像素的块，平均差）</td><td rowspan="5">每一帧解码后完全相同</td><td>不超过 2 级</td><td>不超过 16 级</td></tr>
+        <tr><td class="id">各块平均差的平均</td><td>不超过 0.5 级</td><td>不超过 4 级</td></tr>
+        <tr><td class="id">像素的平均差</td><td>不超过 1 级</td><td>不超过 8 级</td></tr>
+        <tr><td class="id">差得远的像素</td><td>差 8 级以上的不超过 0.5%</td><td>差 64 级以上的不超过 0.5%</td></tr>
+        <tr><td class="id">闪动（这一帧的差减去上一帧的差，按块取最大）</td><td>不超过 2 级</td><td>不超过 16 级</td></tr>
+        <tr><td class="id">想表达的意思</td><td>和原版没有任何不同</td><td>并排来回切换也看不出</td><td>还是同一个镜头，并排比才看得出</td></tr>
+      </tbody>
+    </table></div>
+    <p class="sub">级是 8 位的亮度级，满幅 255。“更松一档”的数值是直接把第 1 版放大 8 倍得到的起点，没有经过人眼校准。</p>
+  </div>
+
+  <div class="panel">
+    <h3>C. 三组相同的规则</h3>
+    <ul class="plain">
+      <li><b>可以做的：</b>删掉这条命令用不到的一切；合并、改写、重命名；把这条命令固定下来的东西写死。后两组还可以做会改变像素的改动：换运算顺序、换数学函数、降低或提高精度、简化计算和细节。</li>
+      <li><b>不可以做的：</b>改编译器和影响结果的编译选项；改成片的编码参数；改随机种子；把画面存进代码（不许有非文本文件，全部代码压缩后不得比原版更大）。</li>
+      <li><b>检查。</b>每次完整检查都由脚本在计算节点上重新导出、编译、渲染、比较，并记进一份账本，约 2 分钟一次。作者另有一个只渲染几帧原始画面的快速比较，用来在两次完整检查之间试改动；最终只认完整检查。</li>
+      <li><b>复核。</b>三位作者结束后，三组的最终状态各由我再跑一次完整检查，数字和作者报告的一致。比较脚本事先用人为的改动试过。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="result">
+  <h2>2. 三组的结果</h2>
+  <div class="panel">
+    <div class="scroll"><table class="fixed c6">
+      <thead><tr><th>组</th><th>最终状态</th><th class="num">代码量</th><th class="num">占原版文件夹</th><th class="num">占这条小样自己的代码</th><th>成片和原版比</th></tr></thead>
+      <tbody>
+        <tr><td class="id">原版</td><td>11 个文件</td><td class="num">37,335</td><td class="num">100%</td><td class="num">17,539 = 100%</td><td>参考</td></tr>
+        <tr><td class="id">逐帧相同</td><td>2 个文件。用时 38 分钟，5 次完整检查全部通过</td><td class="num">10,123</td><td class="num"><b>27.1%</b></td><td class="num">57.7%</td><td><span class="pill good">144 帧全部相同</span> 成片文件逐字节相同</td></tr>
+        <tr><td class="id">肉眼一致<br><span class="sub">第 1 版上限</span></td><td>4 个文件。用时 42 分钟，5 次完整检查，2 次被退回</td><td class="num">10,830</td><td class="num"><b>29.0%</b></td><td class="num">61.7%</td><td><span class="pill good">144 帧全部相同</span> 改变像素的改动没有一个留下</td></tr>
+        <tr><td class="id">更松一档<br><span class="sub">上限放大 8 倍</span></td><td>2 个文件。用时 57 分钟，7 次完整检查，3 次被退回</td><td class="num">9,586</td><td class="num"><b>25.7%</b></td><td class="num">54.7%</td><td><span class="pill warn">在上限之内</span> 没有一帧相同。用掉上限：最大的一块 77%，闪动 83%，像素平均差 36%。SSIM 0.953，PSNR 40.3 dB</td></tr>
+      </tbody>
+    </table></div>
+    <p class="sub">单位是 token。“这条小样自己的代码”指去掉另外三条小样之后剩下的 17,539 token。</p>
+  </div>
+
+  <div class="panel">
+    <h3>怎么读这三个数</h3>
+    <ul class="plain">
+      <li><b>三组都降到了三成以下，主要原因相同。</b>另外三条小样的代码占原版的 53%，对这条成片来说是死代码，三组第一步都删掉了它；启动脚本和工具又占 4% 到 5%。这两项和验收的松紧无关。</li>
+      <li><b>肉眼一致这一组比逐帧相同还高 1.9 个百分点，是作者之间的差别，不是标准的差别。</b>它最后的成片和原版逐帧相同，所以它实际上做的就是逐帧相同的事；逐帧相同那一组的作者在合并文件、改写上做得更彻底。同一个标准换一个作者，结果有两个百分点左右的出入。</li>
+      <li><b>更松一档比逐帧相同低 1.4 个百分点。</b>但这两位作者在“不改变画面”的部分下的功夫也不一样：更松一档的作者做完不改变画面的部分时是 34.5%，之后靠改变画面的改动和少量改名降到 25.7%。按他自己的账，改变画面的改动共值 2,824 token，是原版文件夹的 7.6%，这条小样自己代码的 16%。</li>
+      <li><b>两者叠加能到多少没有量。</b>把逐帧相同那一组的做法和更松一档的自由合在一起，应该比 25.7% 更低，但两边有重叠（比如都在处理常量的后缀），这次没有做这一组。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="frames">
+  <h2>3. 并排画面</h2>
+  <p>逐帧相同和肉眼一致两组的成片和原版逐字节相同，所以下面只比较原版和“更松一档”。左边是原版，右边是更松一档。</p>
+
+  <div class="panel">
+    <h3>成片</h3>
+    <div class="two-media">
+      <figure><video controls preload="metadata" src="assets/original.mp4"></video><figcaption>原版（逐帧相同、肉眼一致两组的成片与它相同），1920×1080，6 秒</figcaption></figure>
+      <figure><video controls preload="metadata" src="assets/loose.mp4"></video><figcaption>更松一档。文件只有原版的一半大，因为画面上的颗粒没有了</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>五个时间点：原版 | 更松一档</h3>
+    <div class="shots">
+      <figure><img src="assets/pair-f0.jpg" alt="第 0 帧，左原版右更松一档" loading="lazy"><figcaption>第 0 帧</figcaption></figure>
+      <figure><img src="assets/pair-f37.jpg" alt="第 37 帧，左原版右更松一档" loading="lazy"><figcaption>第 37 帧</figcaption></figure>
+      <figure><img src="assets/pair-f73.jpg" alt="第 73 帧，左原版右更松一档" loading="lazy"><figcaption>第 73 帧</figcaption></figure>
+      <figure><img src="assets/pair-f110.jpg" alt="第 110 帧，左原版右更松一档" loading="lazy"><figcaption>第 110 帧</figcaption></figure>
+      <figure><img src="assets/pair-f143.jpg" alt="第 143 帧，左原版右更松一档" loading="lazy"><figcaption>第 143 帧</figcaption></figure>
+    </div>
+    <p class="sub">缩小到这个尺寸时两边很难分辨。差别要放大看。</p>
+  </div>
+
+  <div class="panel">
+    <h3>差别最大的地方，放大 4 倍：原版 | 更松一档</h3>
+    <div class="shots">
+      <figure><img src="assets/crop-f57-0.jpg" alt="第 57 帧，手和圆环，放大 4 倍" loading="lazy"><figcaption>第 57 帧，这一帧里差别最大的区域。右边的手指变成了一节一节的（光滑的曲面管换成了六段直管），墙面的颗粒没有了</figcaption></figure>
+      <figure><img src="assets/crop-f57-1.jpg" alt="第 57 帧，差别第二大的区域，放大 4 倍" loading="lazy"><figcaption>第 57 帧，差别第二大的区域</figcaption></figure>
+      <figure><img src="assets/crop-f73-0.jpg" alt="第 73 帧，差别最大的区域，放大 4 倍" loading="lazy"><figcaption>第 73 帧，差别最大的区域</figcaption></figure>
+      <figure><img src="assets/crop-f62-0.jpg" alt="第 62 帧，差别最大的区域，放大 4 倍" loading="lazy"><figcaption>第 62 帧（闪动最大的一帧），差别最大的区域</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>差异图：两边相减，放大 8 倍</h3>
+    <div class="two-media">
+      <figure><img src="assets/diff8-f57.jpg" alt="第 57 帧的差异图" loading="lazy"><figcaption>第 57 帧（最大的一块所在的帧）</figcaption></figure>
+      <figure><img src="assets/diff8-f73.jpg" alt="第 73 帧的差异图" loading="lazy"><figcaption>第 73 帧</figcaption></figure>
+    </div>
+    <p class="sub">越亮差得越多。差异集中在物体的边缘和有纹理的表面上；整片均匀的暗噪点是去掉颗粒和编码器共同造成的。</p>
+  </div>
+</section>
+
+<section id="bought">
+  <h2>4. 每类改动换来多少</h2>
+  <div class="panel">
+    <h3>A. 三组的账</h3>
+    <div class="scroll"><table class="fixed c4">
+      <thead><tr><th>改动（减掉的 token）</th><th>逐帧相同</th><th>肉眼一致</th><th>更松一档</th></tr></thead>
+      <tbody>
+        <tr><td class="id">另外三条小样的代码</td><td>19,953</td><td>19,796</td><td>19,966</td></tr>
+        <tr><td class="id">启动脚本和工具，折成几行</td><td>1,735</td><td>1,733</td><td>1,552</td></tr>
+        <tr><td class="id">不改变画面的精简和改写</td><td>约 5,524</td><td>4,976</td><td>约 3,407</td></tr>
+        <tr><td class="id">其中纯属拼写的压缩：改短名字、循环宏、常量换写法</td><td>501</td><td>约 800</td><td>265</td></tr>
+        <tr><td class="id"><b>会改变画面的改动</b></td><td>不允许</td><td><b>0</b>（全部被退回）</td><td><b>约 2,824</b></td></tr>
+        <tr><td class="id">合计减少</td><td>27,212</td><td>26,505</td><td>27,749</td></tr>
+        <tr><td class="id">最终</td><td>10,123</td><td>10,830</td><td>9,586</td></tr>
+      </tbody>
+    </table></div>
+    <p class="sub">各组的分类口径略有不同，数字来自各位作者的报告，合计和最终值由脚本核对过。“不改变画面的精简和改写”包括：没人调用的辅助代码和注释，把四个文件、几个类折成一个文件，把这条命令固定的尺寸和帧数写死，以及这条命令从不走到的保护性判断（由作者逐个实验确认）。</p>
+  </div>
+
+  <div class="panel">
+    <h3>B. 肉眼一致这一组：试过什么，为什么留不下</h3>
+    <div class="scroll"><table class="fixed c3b">
+      <thead><tr><th>改动</th><th>在编码前的原始画面上</th><th>完整检查（编码后的成片）</th></tr></thead>
+      <tbody>
+        <tr><td><b>所有常量去掉单精度后缀</b>（省 173）</td><td>用掉最大一块上限的 46%，其余接近 0</td><td><span class="pill crit">退回</span> 最大的一块 2.6 倍，像素平均差 1.9 倍，差得远的像素 10.7 倍，闪动 3.1 倍</td></tr>
+        <tr><td><b>能找到的最小改动：只动着色函数里的常量</b>（省 49）</td><td>用掉上限的 0.4%，个别像素差 1 级</td><td><span class="pill crit">退回</span> 最大的一块 2.4 倍，像素平均差 1.9 倍，差得远的像素 10.8 倍，闪动 3.2 倍</td></tr>
+        <tr><td><b>整个程序改用双精度</b>（省 943）</td><td>最大的一块 2.2 倍，已经超限</td><td>没有送检</td></tr>
+        <tr><td><b>逐个去掉或简化一项细节</b>：阴影采样减半、去掉边缘光、去掉阴影边界的渐隐、去掉台阶和地板的噪点等 13 项（每项省 2 到 118）</td><td>12 项的最大一块在上限的 1.0 到 20.7 倍，超限；1 项刚好在上限之内，没有余量</td><td>没有送检</td></tr>
+      </tbody>
+    </table></div>
+    <p>两个改动在原始画面上相差一百倍，编码之后的结果却几乎一样，而且都超限。这说明决定结果的是编码器，不是改动的大小（第 5 节）。作者的估计：如果在编码之前比较，这一档的自由大约值 173 token，是原版的 0.5%。</p>
+  </div>
+
+  <div class="panel">
+    <h3>C. 更松一档：留下了哪些会改变画面的改动</h3>
+    <div class="scroll"><table class="fixed c3b">
+      <thead><tr><th>改动</th><th>省下的 token</th><th>用掉的上限（改动时在原始画面上量的）</th></tr></thead>
+      <tbody>
+        <tr><td><b>全部运算改用双精度</b>，常量不再需要后缀</td><td>1,016</td><td>最大的一块 27%</td></tr>
+        <tr><td><b>光晕</b>：模糊叠加换成对亮处的限幅增益</td><td>480</td><td>最大的一块 40%</td></tr>
+        <tr><td><b>台阶</b>：带倒角的方块换成普通方块</td><td>343</td><td>闪动 82%</td></tr>
+        <tr><td><b>手指</b>：光滑的曲面管换成六段直管</td><td>246</td><td>最大的一块约 70%，闪动 85%</td></tr>
+        <tr><td><b>墙面、地板、台阶的噪点纹理</b>连同它的随机函数一起去掉</td><td>216</td><td>各块平均 12%</td></tr>
+        <tr><td><b>去掉近平面裁剪</b>，地板改成不会伸到镜头后面</td><td>198</td><td>量不出来</td></tr>
+        <tr><td><b>地板上的圆环</b>：实心环换成平面</td><td>187</td><td>量不出来</td></tr>
+        <tr><td>台阶上的蓝色饰条和两处眼睛高光</td><td>52</td><td>量不出来</td></tr>
+        <tr><td>去掉面的平滑标记、合并阴影偏移常量、简化椭球法线</td><td>约 55</td><td>舍入级别</td></tr>
+        <tr><td>去掉胶片颗粒</td><td>13</td><td>像素平均差 28%</td></tr>
+      </tbody>
+    </table></div>
+    <p><b>去不掉的东西。</b>完整检查退回了三项：取消超采样（最大的一块 1.5 倍）、不限幅的光晕替代（1.3 倍）、去掉半影采样（闪动 1.2 倍）。在原始画面上就超限、没有送检的：去掉环境遮蔽、改成平面着色、四个光照项逐个去掉（1.96 到 4.38 倍）、去掉暗角、手指只用两段管、去掉细的褶杆。<b>光照一项也去不掉。</b></p>
+    <p class="sub">作者的小结：精度（1,016）和后期处理（709）贡献了大部分，简化物件约 830，光照为零。</p>
+  </div>
+</section>
+
+<section id="encoder">
+  <h2>5. 编码器把极小的差异放大了多少</h2>
+  <p>肉眼一致那一组的结果指向编码器，所以另做了一个不依赖任何作者的实验：取原版送进编码器之前的原始画面，人为做已知大小的改动，用项目自己的编码参数（H.264，质量参数 17）编码，再和参考成片比较。</p>
+  <div class="panel">
+    <div class="scroll"><table class="fixed c4">
+      <thead><tr><th>编码前的改动</th><th>解码后相同的帧</th><th>对第 1 版上限</th><th>对放大 8 倍的上限</th></tr></thead>
+      <tbody>
+        <tr><td class="id">不改</td><td>144 / 144，文件逐字节相同</td><td><span class="pill good">通过</span></td><td><span class="pill good">通过</span></td></tr>
+        <tr><td class="id">只在第一帧把一个像素改 1 级</td><td>144 / 144，文件逐字节相同</td><td><span class="pill good">通过</span></td><td><span class="pill good">通过</span></td></tr>
+        <tr><td class="id">每一帧把同一个像素改 1 级</td><td>32 / 144</td><td><span class="pill crit">超限</span> 最大的一块 2.3 倍，像素平均差 1.6 倍，差得远的像素 8.2 倍，闪动 3.1 倍</td><td><span class="pill good">通过</span> 最多用掉 39%</td></tr>
+        <tr><td class="id">0.1% 的采样点加减 1 级</td><td>0 / 144</td><td><span class="pill crit">超限</span> 2.5 倍，2.0 倍，10.9 倍，3.0 倍</td><td><span class="pill good">通过</span> 最多用掉 38%</td></tr>
+        <tr><td class="id">10% 的采样点加减 1 级</td><td>0 / 144</td><td><span class="pill crit">超限</span> 2.3 倍，2.1 倍，11.4 倍，3.3 倍</td><td><span class="pill good">通过</span> 最多用掉 41%</td></tr>
+      </tbody>
+    </table></div>
+    <ul class="plain">
+      <li><b>编码器的反应不随改动的大小变。</b>改一个像素和改十分之一的采样点，编码之后的差异几乎一样大：约 4% 到 6% 的像素差 8 级以上，个别像素差到 77 至 87 级。输入一旦不同，编码器对整段画面的取舍就不同。</li>
+      <li><b>所以第 1 版上限在成片上只有两种结果：</b>原始画面逐位相同，或者超限。它起不到“允许看不出来的差异”的作用。</li>
+      <li><b>放大 8 倍的上限，大约四成用来容纳编码器，其余才是留给代码的余地。</b></li>
+    </ul>
+    <p class="sub">这个结论针对这一种编码设置。无损编码或逐帧独立的格式不会这样；码率更低的设置可能更严重。</p>
+  </div>
+</section>
+
+<section id="meaning">
+  <h2>6. 对方案意味着什么</h2>
+  <div class="panel">
+    <ul class="plain">
+      <li><b>方案里的第 1 版上限需要修正，这一条待定。</b>它不能原样用在经过有损编码的成片上。可以走的路有三条：
+        <br>甲：在编码之前比较。很多代码生成视频的项目是“渲染程序把原始画面交给编码器”，可以在这一步截取。上限仍然是第 1 版，但按这次的结果，它只值原版的 0.5% 左右。
+        <br>乙：仍在成片上比较，每个作业在冻结时量一次编码器自身的发散，加到固定上限上。
+        <br>丙：把成片上的上限直接放宽到这次“放大 8 倍”的水平。不需要新的机制，这次已经验证过它能容下编码器；代价是它已经是“并排放大看得出”的一档。</li>
+      <li><b>想靠放宽验收多压代码，至少要到“放大 8 倍”这一档。</b>在这条小样上它值原版文件夹的 7.6%、这条小样自己代码的 16%，其中约三分之一来自“改用双精度后不必写常量后缀”这种写法上的收获。把一条小样的比例直接搬到别的项目上只能当参考。</li>
+      <li><b>“只验证一条命令”在这里是最大的杠杆，但这是这个文件夹的结构决定的。</b>四条小样放在一个文件夹里，验证一条，另外三条就全是死代码。别的项目里这一项有多大，要看行级覆盖量出来的数。</li>
+      <li><b>换一个作者，结果有两个百分点左右的出入。</b>比较两种做法时，一个作者一次的结果不够，差距小于这个幅度时不能下结论。</li>
+      <li><b>按 token 计数会奖励拼写上的压缩。</b>改短名字、加宏、换常量写法在三组里换来 265 到约 800 token，占原版的 0.7% 到 2%。这不是精简，产物模式里是否允许、是否计入，需要一条明确的规则。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>7. 这次验证的局限</h2>
+  <div class="panel">
+    <ul class="plain">
+      <li><b>一条小样，每种标准一个作者，每人不到一小时。</b>这是为了快速得到一个量级，不是一次有统计意义的比较。</li>
+      <li><b>不在 nanolize 里跑。</b>没有沙箱，规则一部分靠作者自觉。更松一档的作者报告了两处越界：看过一次账本的末尾（里面有另一组的一行代码量），直接拿自己的画面和参考的原始画面做过一次差异图。两处都不改变最终的检查结果。</li>
+      <li><b>“更松一档”的上限没有经过人眼校准。</b>它是第 1 版乘以 8。能不能接受，要看第 3 节的画面。</li>
+      <li><b>交付的代码只为这一条命令服务。</b>三组都把尺寸和帧数写死；逐帧相同那一组还删掉了这 144 帧里从不触发的保护性判断，换一个镜头或尺寸可能出错。</li>
+      <li><b>只有一个程序，量不到跨单元去重。</b>方案里的那一项不在这次验证的范围内。</li>
+      <li><b>编码器的实验只做了一种编码设置。</b></li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <p>数字的来源：检查脚本的账本（每次完整检查一行），三位作者的报告，结束后对三组最终状态各做的一次复核，以及第 5 节的编码器实验。原版项目没有被改动；nanolize 没有被改动。</p>
+  <p>相关页面：<a href="../nanolize-product-mode-plan-2/">产物模式的修改方案（第二版）</a>，<a href="../nanolize-product-mode/">产物模式的实现记录</a>。</p>
+</footer>
+
+
+</div>
+</body>
+</html>
